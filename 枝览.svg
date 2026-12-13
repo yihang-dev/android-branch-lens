@@ -1,0 +1,10 @@
+<svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="512.000000" height="512.000000" viewBox="0 0 512.000000 512.000000" preserveAspectRatio="xMidYMid meet">
+  <metadata>
+    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <rdf:Description dc:format="image/svg+xml" dc:Label="1" dc:ContentProducer="001191330110MACRLGPT8B00000" dc:ProduceID="519304601" dc:ReservedCode1="vhukEaI19kpe3P43pKtEjwv/UiW+mexBp9u6XIBpH68=" dc:ContentPropagator="001191330110MACRLGPT8B00000" dc:PropagateID="519304601" dc:ReservedCode2="vhukEaI19kpe3P43pKtEjwv/UiW+mexBp9u6XIBpH68="/>
+    </rdf:RDF>
+  </metadata>
+  <g transform="translate(0.000000,512.000000) scale(0.100000,-0.100000)" fill="#000000" stroke="none">
+    <path d="M2581 4109 c-44 -18 -82 -51 -104 -92 l-22 -42 0 -617 c0 -340 -2 -618 -5 -618 -3 0 -187 183 -410 406 -272 273 -418 413 -445 425 -164 76 -337 -104 -251 -260 7 -13 118 -129 247 -257 l234 -234 -354 0 c-342 0 -356 -1 -399 -21 -83 -41 -125 -148 -91 -236 14 -38 56 -81 101 -104 35 -18 63 -19 423 -19 212 0 385 -2 385 -5 0 -2 -123 -128 -272 -280 -150 -152 -278 -288 -285 -303 -15 -34 -16 -112 -2 -149 23 -62 109 -122 174 -123 87 0 93 5 447 357 l337 336 80 -79 81 -79 3 -485 c2 -532 0 -511 64 -572 28 -27 99 -58 132 -58 59 0 143 51 174 104 9 16 13 189 17 676 l5 655 590 5 c422 4 596 8 610 17 57 33 105 113 105 175 -1 72 -61 154 -129 177 -23 7 -155 11 -405 11 l-370 0 246 248 c266 267 275 280 266 373 -10 99 -91 172 -193 172 -28 0 -64 -7 -80 -16 -17 -8 -167 -153 -334 -321 -168 -168 -306 -306 -308 -306 -2 0 -3 225 -3 499 0 329 -4 509 -11 528 -34 90 -160 147 -248 112z"/>
+  </g>
+</svg>

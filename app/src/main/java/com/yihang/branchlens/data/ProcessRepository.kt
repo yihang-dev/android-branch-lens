@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 
 /**
  * 进程数据源：根据所选模式通过 Root / Shizuku 读取 /proc，
@@ -22,28 +23,10 @@ class ProcessRepository(context: Context) {
     private var lastTicks: Map<Int, Long> = emptyMap()
     private var lastTimeMs = 0L
 
-    // 包名信息缓存：一次性从 getInstalledPackages 构建 uid -> PkgInfo，
-    // 避免对每个进程都做一次 PackageManager IPC（这是之前慢的主要原因）。
-    private var packageMap: Map<Int, PkgInfo> = emptyMap()
-    private var packageMapTime = 0L
-    private val packageCache = HashMap<Int, PkgInfo>()
+    // Cache package metadata by package name, not UID: shared UIDs may contain many unrelated apps.
+    private val packageCache = HashMap<String, PkgInfo>()
 
-    private fun ensurePackageMap() {
-        if (packageMap.isNotEmpty() && System.currentTimeMillis() - packageMapTime < 60_000L) return
-        val pm = appContext.packageManager
-        val infos = runCatching { pm.getInstalledPackages(0) }.getOrNull() ?: return
-        val map = HashMap<Int, PkgInfo>(infos.size * 2)
-        for (pkg in infos) {
-            val ai = pkg.applicationInfo ?: continue
-            val isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
-                (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pkg.packageName)
-            map[ai.uid] = PkgInfo(pkg.packageName, label, isSystem)
-        }
-        packageMap = map
-        packageCache.clear()
-        packageMapTime = System.currentTimeMillis()
-    }
+    private var packageLookupNanos = 0L
 
     suspend fun snapshot(mode: ProcessMode, categories: Set<ProcessCategory>): ProcessSnapshot = mutex.withLock {
         val start = System.currentTimeMillis()
@@ -101,54 +84,104 @@ class ProcessRepository(context: Context) {
     // -------------------------------------------------------------- shell 数据
 
     private fun snapshotRoot(categories: Set<ProcessCategory>): ProcessSnapshot {
-        ensurePackageMap()
         val rootStart = System.currentTimeMillis()
         val output = rootShell.exec(PROC_SCRIPT)
         val rootMs = System.currentTimeMillis() - rootStart
-        if (rootMs > 800) logBreakdown(output, rootMs)
         return if (containsProcLine(output)) {
+            packageLookupNanos = 0L
+            val parseStart = SystemClock.elapsedRealtimeNanos()
+            val result = parseProcOutput(output, System.currentTimeMillis(), categories)
+            logCollectionTimings(output, rootMs, parseStart, "Root")
             ProcessSnapshot(
                 source = DataSource.ROOT,
-                processes = parseProcOutput(output, System.currentTimeMillis(), categories),
+                processes = result,
                 rootMs = rootMs,
             )
         } else {
+            if (rootMs > 800) logShellBreakdown(output, rootMs, "Root")
             snapshotNormal(categories).copy(rootMs = rootMs)
         }
     }
 
-    /** 解析脚本里的 __T__ 打点，把耗时拆成 su 启动 / getconf / stat / 循环 四部分，输出到 Logcat。 */
-    private fun logBreakdown(output: String, totalMs: Long) {
+    /** 解析脚本里的 __T__ 打点，把执行阶段和 Kotlin 阶段分开记录。 */
+    private fun logShellBreakdown(output: String, totalMs: Long, source: String) {
         val line = output.lineSequence().firstOrNull { it.startsWith("__T__ ") } ?: return
         val parts = line.trim().split(' ')
-        if (parts.size < 6) return
+        if (parts.size < 5) return
         val t0 = parts[1].toDoubleOrNull() ?: return
         val t1 = parts[2].toDoubleOrNull() ?: return
         val t2 = parts[3].toDoubleOrNull() ?: return
         val t3 = parts[4].toDoubleOrNull() ?: return
-        val t4 = parts[5].toDoubleOrNull() ?: return
         val getconfMs = ((t1 - t0) * 1000).toLong()
-        val statMs = ((t2 - t1) * 1000).toLong()
-        val namesMs = ((t3 - t2) * 1000).toLong()
-        val procsMs = ((t4 - t3) * 1000).toLong()
-        val scriptMs = ((t4 - t0) * 1000).toLong()
+        val collectionMs = ((t2 - t1) * 1000).toLong()
+        val statMs = ((t3 - t2) * 1000).toLong()
+        val scriptMs = ((t3 - t0) * 1000).toLong()
         val suMs = totalMs - scriptMs
         Log.d(
             "BranchLensPerf",
-            "总=${totalMs}ms su启动≈${suMs}ms | getconf=${getconfMs}ms stat=${statMs}ms 名称=${namesMs}ms 进程=${procsMs}ms 脚本内=${scriptMs}ms",
+            "$source shell=${totalMs}ms startup≈${suMs}ms pageSize=${getconfMs}ms ps=${collectionMs}ms stat=${statMs}ms script=${scriptMs}ms",
         )
+    }
+
+    private fun logCollectionTimings(
+        output: String,
+        shellMs: Long,
+        parseStartNanos: Long,
+        source: String,
+    ) {
+        val elapsedMs = (SystemClock.elapsedRealtimeNanos() - parseStartNanos) / 1_000_000.0
+        val scriptMs = scriptDurationMs(output)
+        val lookupMs = packageLookupNanos / 1_000_000.0
+        packageLookupNanos = 0L
+        val parseMs = (elapsedMs - lookupMs).coerceAtLeast(0.0)
+        val processCount = lastTicks.size
+        val stages = timingValues(output)
+        val pageSizeMs = stages?.let { (it[1] - it[0]) * 1000.0 } ?: -1.0
+        val psMs = stages?.let { (it[2] - it[1]) * 1000.0 } ?: -1.0
+        val statMs = stages?.let { (it[3] - it[2]) * 1000.0 } ?: -1.0
+        Log.d(
+            "BranchLensPerf",
+            String.format(
+                Locale.US,
+                "%s shell=%.2fms script=%.2fms pageSize=%.2fms ps=%.2fms stat=%.2fms parse=%.2fms packageLookup=%.2fms processes=%d",
+                source,
+                shellMs.toDouble(),
+                scriptMs,
+                pageSizeMs,
+                psMs,
+                statMs,
+                parseMs,
+                lookupMs,
+                processCount,
+            ),
+        )
+    }
+
+    private fun scriptDurationMs(output: String): Double {
+        val values = timingValues(output) ?: return -1.0
+        return (values[3] - values[0]) * 1000.0
+    }
+
+    private fun timingValues(output: String): DoubleArray? {
+        val line = output.lineSequence().firstOrNull { it.startsWith("__T__ ") } ?: return null
+        val parts = line.trim().split(' ')
+        if (parts.size < 5) return null
+        return DoubleArray(4) { index -> parts[index + 1].toDoubleOrNull() ?: return null }
     }
 
     private fun snapshotShizuku(categories: Set<ProcessCategory>): ProcessSnapshot {
         if (!ShizukuShell.isAvailable()) return snapshotNormal(categories)
-        ensurePackageMap()
         val start = System.currentTimeMillis()
         val output = ShizukuShell.exec(PROC_SCRIPT)
         val ms = System.currentTimeMillis() - start
         return if (containsProcLine(output)) {
+            packageLookupNanos = 0L
+            val parseStart = SystemClock.elapsedRealtimeNanos()
+            val result = parseProcOutput(output, System.currentTimeMillis(), categories)
+            logCollectionTimings(output, ms, parseStart, "Shizuku")
             ProcessSnapshot(
                 source = DataSource.SHIZUKU,
-                processes = parseProcOutput(output, System.currentTimeMillis(), categories),
+                processes = result,
                 rootMs = ms,
             )
         } else {
@@ -157,7 +190,6 @@ class ProcessRepository(context: Context) {
     }
 
     private fun snapshotNormal(categories: Set<ProcessCategory>): ProcessSnapshot {
-        ensurePackageMap()
         val processes = snapshotFallback().filter { it.category in categories }
         return ProcessSnapshot(source = DataSource.NORMAL, processes = processes)
     }
@@ -173,91 +205,49 @@ class ProcessRepository(context: Context) {
         val uidByPid = HashMap<Int, Int>()
         val nameByPid = HashMap<Int, String>()
         var pageSize = 4096L
-
         var section = 0
+
         for (line in output.lineSequence()) {
             when {
                 line.startsWith("__PAGE__ ") ->
                     pageSize = line.substringAfter("__PAGE__ ").trim().toLongOrNull() ?: 4096L
-                line == "__UIDS__" -> section = 1
                 line == "__NAMES__" -> section = 3
                 line == "__PROCS__" -> section = 2
-                section == 1 -> {
-                    // "uid /proc/<pid>"
-                    val sp = line.indexOf(' ')
-                    if (sp <= 0) continue
-                    val uid = line.substring(0, sp).toIntOrNull() ?: continue
-                    val pid = line.substring(sp + 1).substringAfterLast('/').toIntOrNull() ?: continue
-                    uidByPid[pid] = uid
-                }
                 section == 3 -> {
-                    // ps 输出："  PID ARGS"（ARGS 为完整命令行；comm 被内核截断到 15 字符）
-                    val t = line.trimStart()
-                    val sp = t.indexOf(' ')
-                    if (sp <= 0) continue
-                    val pid = t.substring(0, sp).toIntOrNull() ?: continue
-                    val name = t.substring(sp + 1).trim()
+                    val trimmed = line.trimStart()
+                    val fields = trimmed.split(Regex("\\s+"), limit = 3)
+                    if (fields.size < 3) continue
+                    val uid = fields[0].toIntOrNull() ?: continue
+                    val pid = fields[1].toIntOrNull() ?: continue
+                    val name = fields[2].trim()
+                    uidByPid[pid] = uid
                     if (name.isNotEmpty()) nameByPid[pid] = name
                 }
                 section == 2 -> {
-                    // 原始 stat 行："pid (comm) state ppid ... utime stime ... rss ..."
-                    val firstSp = line.indexOf(' ')
-                    if (firstSp <= 0) continue
-                    val pid = line.substring(0, firstSp).toIntOrNull() ?: continue
-                    val open = line.indexOf('(')
-                    val close = line.lastIndexOf(')')
-                    if (open < 0 || close < open) continue
-
-                    // 只逐 token 扫描需要的三个字段，避免 split 每行产生几十个字符串（降低 GC 压力）
-                    var idx = close + 1
-                    var count = 0
-                    var utime = 0L
-                    var stime = 0L
-                    var rssPages = 0L
-                    val len = line.length
-                    while (idx < len) {
-                        while (idx < len && line[idx].isWhitespace()) idx++
-                        if (idx >= len) break
-                        val start = idx
-                        while (idx < len && !line[idx].isWhitespace()) idx++
-                        count++
-                        when (count) {
-                            12 -> utime = line.substring(start, idx).toLongOrNull() ?: 0L
-                            13 -> stime = line.substring(start, idx).toLongOrNull() ?: 0L
-                            22 -> {
-                                rssPages = line.substring(start, idx).toLongOrNull() ?: 0L
-                                break
-                            }
-                        }
-                    }
-                    if (count < 22) continue
-
-                    val totalTicks = utime + stime
-                    currentTicks[pid] = totalTicks
-
-                    val uid = uidByPid[pid] ?: 0
-                    val info = resolvePackage(uid)
-                    val category = categoryOf(info)
+                    val entry = parseStatLine(line) ?: continue
+                    val totalTicks = entry.userTicks + entry.systemTicks
+                    currentTicks[entry.pid] = totalTicks
+                    val uid = uidByPid[entry.pid] ?: 0
+                    val processName = nameByPid[entry.pid] ?: entry.name
+                    val info = resolveProcessPackage(uid, processName)
+                    val category = categoryOf(info, uid)
                     if (category !in categories) continue
 
-                    // 名字优先用 cmdline 里的完整进程名，取不到再回退到 stat 的 comm
-                    val name = nameByPid[pid] ?: line.substring(open + 1, close)
-
                     val cpu: Float? = if (elapsedSec > 0.0) {
-                        val prev = lastTicks[pid]
-                        if (prev != null) {
-                            ((totalTicks - prev) * 100.0 / (HZ * elapsedSec)).toFloat().coerceAtLeast(0f)
-                        } else null
+                        lastTicks[entry.pid]?.let { previous ->
+                            ((totalTicks - previous) * 100.0 / (HZ * elapsedSec))
+                                .toFloat().coerceAtLeast(0f)
+                        }
                     } else null
 
-                    val rssKb = rssPages * pageSize / 1024
                     result.add(
                         ProcessInfo(
-                            pid = pid,
-                            name = name,
+                            pid = entry.pid,
+                            // ps has the full command name; /proc/<pid>/stat comm is limited to 15 bytes.
+                            name = processName,
                             packageName = info.packageName,
                             appName = info.appName,
-                            memKb = rssKb,
+                            memKb = entry.rssPages * pageSize / 1024,
                             cpuPercent = cpu,
                             isSystem = info.isSystem,
                             category = category,
@@ -272,6 +262,47 @@ class ProcessRepository(context: Context) {
         return result
     }
 
+    private data class ProcEntry(
+        val pid: Int,
+        val name: String,
+        val userTicks: Long,
+        val systemTicks: Long,
+        val rssPages: Long,
+    )
+
+    private fun parseStatLine(line: String): ProcEntry? {
+        val firstSpace = line.indexOf(' ')
+        if (firstSpace <= 0) return null
+        val pid = line.substring(0, firstSpace).toIntOrNull() ?: return null
+        val open = line.indexOf('(')
+        val close = line.lastIndexOf(')')
+        if (open < 0 || close <= open) return null
+        val name = line.substring(open + 1, close)
+        val stat = line.substring(close + 1)
+        var index = 0
+        var field = 0
+        var userTicks = 0L
+        var systemTicks = 0L
+        var rssPages = 0L
+        while (index < stat.length) {
+            while (index < stat.length && stat[index].isWhitespace()) index++
+            if (index >= stat.length) break
+            val start = index
+            while (index < stat.length && !stat[index].isWhitespace()) index++
+            field++
+            when (field) {
+                12 -> userTicks = stat.substring(start, index).toLongOrNull() ?: 0L
+                13 -> systemTicks = stat.substring(start, index).toLongOrNull() ?: 0L
+                22 -> {
+                    rssPages = stat.substring(start, index).toLongOrNull() ?: 0L
+                    break
+                }
+            }
+        }
+        if (field < 22) return null
+        return ProcEntry(pid, name, userTicks, systemTicks, rssPages)
+    }
+
     // ------------------------------------------------------------------ fallback
 
     @Suppress("DEPRECATION")
@@ -282,42 +313,68 @@ class ProcessRepository(context: Context) {
         val mems = if (pids.isNotEmpty()) am.getProcessMemoryInfo(pids) else emptyArray()
 
         return running.mapIndexed { i, p ->
-            val info = resolvePackage(p.uid)
-            val pkg = info.packageName ?: p.processName.substringBefore(':')
+            val info = resolveProcessPackage(p.uid, p.processName)
+            val pkg = info.packageName
             ProcessInfo(
                 pid = p.pid,
                 name = p.processName,
                 packageName = pkg,
-                appName = info.appName ?: pkg,
+                appName = info.appName ?: p.processName,
                 memKb = mems.getOrNull(i)?.totalPss?.toLong() ?: 0L,
                 cpuPercent = null,
-                isSystem = if (info.packageName != null) info.isSystem else true,
-                category = categoryOf(info),
+                isSystem = info.isSystem,
+                category = categoryOf(info, p.uid),
             )
         }
     }
 
     // ------------------------------------------------------------------ utils
 
-    private fun resolvePackage(uid: Int): PkgInfo {
-        packageMap[uid]?.let { return it }
-        return packageCache.getOrPut(uid) { resolvePackageUncached(uid) }
-    }
-
-    private fun resolvePackageUncached(uid: Int): PkgInfo {
+    private fun resolveProcessPackage(uid: Int, processName: String): PkgInfo {
         val pm = appContext.packageManager
-        val pkgs = runCatching { pm.getPackagesForUid(uid) }.getOrNull()
-        if (pkgs.isNullOrEmpty()) return PkgInfo(null, null, uid < 10000)
-        val pkg = pkgs[0]
-        return runCatching {
-            val info = pm.getApplicationInfo(pkg, 0)
-            val system = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
-                (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            PkgInfo(pkg, info.loadLabel(pm).toString(), system)
-        }.getOrDefault(PkgInfo(pkg, pkg, uid < 10000))
+        val candidates = runCatching { pm.getPackagesForUid(uid).orEmpty() }.getOrDefault(emptyArray())
+        if (candidates.isEmpty()) return PkgInfo(null, null, uid < 10000)
+
+        // Android app processes are normally named <package> or <package>:<process>.
+        // Resolve only when the current process name identifies exactly one package.
+        val matching = candidates.filter { packageName ->
+            processName == packageName || processName.startsWith("$packageName:")
+        }
+        val packageName = matching.singleOrNull()
+            ?: return PkgInfo(null, null, uid < 10000)
+
+        packageCache[packageName]?.let { return it }
+        val info = resolvePackageUncached(packageName, uid)
+        packageCache[packageName] = info
+        return info
     }
 
-    private fun categoryOf(info: PkgInfo): ProcessCategory = when {
+    @Suppress("DEPRECATION")
+    private fun resolvePackageUncached(packageName: String, uid: Int): PkgInfo {
+        val lookupStart = SystemClock.elapsedRealtimeNanos()
+        val pm = appContext.packageManager
+        val info = runCatching { pm.getApplicationInfo(packageName, 0) }
+            .mapCatching { info -> resolveApplicationInfo(pm, info) }
+            .getOrElse { PkgInfo(packageName, packageName, uid < 10000) }
+        packageLookupNanos += SystemClock.elapsedRealtimeNanos() - lookupStart
+        return info
+    }
+
+    private fun resolveApplicationInfo(
+        pm: android.content.pm.PackageManager,
+        info: ApplicationInfo,
+    ): PkgInfo {
+        val isSystem = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 ||
+            (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        return PkgInfo(
+            packageName = info.packageName,
+            appName = runCatching { info.loadLabel(pm).toString() }.getOrDefault(info.packageName),
+            isSystem = isSystem,
+        )
+    }
+
+    private fun categoryOf(info: PkgInfo, uid: Int): ProcessCategory = when {
+        // Isolated processes may have an app-range UID but no installed package.
         info.packageName == null -> ProcessCategory.LINUX
         info.isSystem -> ProcessCategory.SYSTEM
         else -> ProcessCategory.USER
@@ -394,10 +451,10 @@ class ProcessRepository(context: Context) {
         else -> c
     }
 
-    /** 只要输出了形如 "pid (comm) ..." 的原始 stat 行，就说明 root/Shizuku 命令执行成功。 */
+    /** 脚本至少返回一条结构正确的进程记录时，才认为 shell 采集成功。 */
     private fun containsProcLine(output: String): Boolean {
         for (line in output.lineSequence()) {
-            if (line.length > 1 && line[0].isDigit() && line.contains(" (")) return true
+            if (line.startsWith("__PROCS__")) return true
         }
         return false
     }
@@ -408,29 +465,20 @@ class ProcessRepository(context: Context) {
         const val HZ = 100.0
 
         // 通过 su / Shizuku shell 执行；'§' 占位符会在运行时替换为 '$'。
-        // 性能要点：
-        //  - uid 用 `stat -c '%u %n' /proc/[0-9]*` 一次性取目录属主；
-        //  - 进程数据用 `cat /proc/[0-9]*/stat` 一次性读出（cat 带缓冲，比 shell 逐字节 read 快百倍）；
-        //  - 完整进程名用 `ps -A -o PID,ARGS`（C 程序一次读完，比 shell 循环快得多）；
-        //    stat 里的 comm 被内核截断到 15 字符，cmdline 才是完整名；
-        //  - 解析工作放到 Kotlin 里做。
-        // 另外用 /proc/uptime 打点，输出到 Logcat（tag BranchLensPerf）定位耗时。
+        // /proc/uptime 打点用于区分 UID、进程名、stat 读取及 Kotlin 解析耗时。
         val PROC_SCRIPT = """
             read t0 _ < /proc/uptime
             PAGE=§(getconf PAGE_SIZE 2>/dev/null)
             [ -n "§PAGE" ] || PAGE=4096
             read t1 _ < /proc/uptime
             echo "__PAGE__ §PAGE"
-            echo __UIDS__
-            stat -c '%u %n' /proc/[0-9]* 2>/dev/null
-            read t2 _ < /proc/uptime
             echo __NAMES__
-            ps -A -o PID,ARGS 2>/dev/null
-            read t3 _ < /proc/uptime
+            ps -A -o UID,PID,ARGS 2>/dev/null
+            read t2 _ < /proc/uptime
             echo __PROCS__
             cat /proc/[0-9]*/stat 2>/dev/null
-            read t4 _ < /proc/uptime
-            echo "__T__ §t0 §t1 §t2 §t3 §t4"
+            read t3 _ < /proc/uptime
+            echo "__T__ §t0 §t1 §t2 §t3"
         """.trimIndent().replace('§', '$')
 
         /** 单个进程的详情脚本；@PID@ 会在运行时替换为真实 pid。 */

@@ -3,9 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 进程管理需要解析所有应用的 uid -> 包名/应用名（否则第三方应用不可见，会被误判为系统应用）。
-         这是本应用的核心功能，无法用 <queries> 覆盖全部应用；上架 Google Play 时需按
-         QUERY_ALL_PACKAGES 政策提交用途说明。 -->
+    <!-- 准确区分运行中 UID 所属系统应用、用户应用和无包关联进程，需要查询对应包标志。 -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
