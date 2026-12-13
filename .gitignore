@@ -14,7 +14,7 @@
 .cxx
 local.properties
 
-# 本地参考源码副本（InstallerX-Revived / SukiSU-Nova），不随项目发布
+# 本地参考源码副本
 /GitHub
 # 临时文件
 .tmp-*
