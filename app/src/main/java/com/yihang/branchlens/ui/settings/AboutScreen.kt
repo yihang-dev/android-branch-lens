@@ -60,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -88,7 +89,6 @@ import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -140,7 +140,8 @@ fun AboutScreen(
     developerMode: Boolean = false,
 ) {
     val context = LocalContext.current
-    val controller = remember { AboutController(context) }
+    val configuration = LocalConfiguration.current
+    val controller = remember(context, configuration) { AboutController(context) }
     DisposableEffect(controller) {
         onDispose { controller.dispose() }
     }
@@ -173,7 +174,7 @@ fun AboutScreen(
                     backdrop = topBarBackdrop,
                     enabled = scrollProgress == 1f,
                 ),
-                title = "关于",
+                title = stringResource(R.string.about_title),
                 scrollBehavior = topAppBarScrollBehavior,
                 color = if (topBarBackdrop != null && scrollProgress == 1f) {
                     Color.Transparent
@@ -186,7 +187,7 @@ fun AboutScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             MiuixIcons.Symbol.Back.toImageVector(),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.settings_back),
                         )
                     }
                 },
@@ -247,23 +248,23 @@ private fun AboutContentBody(
 
     val blendConfigs = remember(isDark) {
         mapOf(
-            "Default" to if (isDark) Overlay_Extra_Thin_Dark else Pured_Regular_Light,
-            "None" to emptyList(),
-            "SrcOver" to listOf(BlendColorEntry(surface, BlurBlendMode.SrcOver)),
-            "Screen" to listOf(BlendColorEntry(surface, BlurBlendMode.Screen)),
-            "Multiply" to listOf(BlendColorEntry(surface, BlurBlendMode.Multiply)),
-            "Overlay" to listOf(BlendColorEntry(surface, BlurBlendMode.Overlay)),
-            "Soft Light" to listOf(BlendColorEntry(surface, BlurBlendMode.SoftLight)),
-            "Linear Light" to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLight)),
-            "Linear Light Grey" to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLightWithGreyscale)),
-            "Linear Light Lab" to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLightLab)),
-            "Lab Lighten" to listOf(BlendColorEntry(surface, BlurBlendMode.LabLightenWithGreyscale)),
-            "Lab Darken" to listOf(BlendColorEntry(surface, BlurBlendMode.LabDarkenWithGreyscale)),
-            "MI Difference" to listOf(BlendColorEntry(surface, BlurBlendMode.MiDifference)),
-            "MI Color Dodge" to listOf(BlendColorEntry(surface, BlurBlendMode.MiColorDodge)),
-            "MI Color Burn" to listOf(BlendColorEntry(surface, BlurBlendMode.MiColorBurn)),
-            "Plus Lighter" to listOf(BlendColorEntry(surface, BlurBlendMode.PlusLighter)),
-            "Plus Darker" to listOf(BlendColorEntry(surface, BlurBlendMode.PlusDarker)),
+            R.string.about_blend_default to if (isDark) Overlay_Extra_Thin_Dark else Pured_Regular_Light,
+            R.string.about_blend_none to emptyList(),
+            R.string.about_blend_source_over to listOf(BlendColorEntry(surface, BlurBlendMode.SrcOver)),
+            R.string.about_blend_screen to listOf(BlendColorEntry(surface, BlurBlendMode.Screen)),
+            R.string.about_blend_multiply to listOf(BlendColorEntry(surface, BlurBlendMode.Multiply)),
+            R.string.about_blend_overlay to listOf(BlendColorEntry(surface, BlurBlendMode.Overlay)),
+            R.string.about_blend_soft_light to listOf(BlendColorEntry(surface, BlurBlendMode.SoftLight)),
+            R.string.about_blend_linear_light to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLight)),
+            R.string.about_blend_linear_grey to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLightWithGreyscale)),
+            R.string.about_blend_linear_lab to listOf(BlendColorEntry(surface, BlurBlendMode.LinearLightLab)),
+            R.string.about_blend_lab_lighten to listOf(BlendColorEntry(surface, BlurBlendMode.LabLightenWithGreyscale)),
+            R.string.about_blend_lab_darken to listOf(BlendColorEntry(surface, BlurBlendMode.LabDarkenWithGreyscale)),
+            R.string.about_blend_mi_difference to listOf(BlendColorEntry(surface, BlurBlendMode.MiDifference)),
+            R.string.about_blend_mi_dodge to listOf(BlendColorEntry(surface, BlurBlendMode.MiColorDodge)),
+            R.string.about_blend_mi_burn to listOf(BlendColorEntry(surface, BlurBlendMode.MiColorBurn)),
+            R.string.about_blend_plus_lighter to listOf(BlendColorEntry(surface, BlurBlendMode.PlusLighter)),
+            R.string.about_blend_plus_darker to listOf(BlendColorEntry(surface, BlurBlendMode.PlusDarker)),
         )
     }
 
@@ -312,7 +313,9 @@ private fun AboutContentBody(
             appIcon = controller.appIcon,
             blurEnabled = blurEnable,
             noiseCoefficient = noiseCoefficient,
-            updateText = if (controller.hasUpdate) "发现新版本 ${controller.remoteVersion}" else null,
+            updateText = if (controller.hasUpdate) {
+                stringResource(R.string.settings_new_version, controller.remoteVersion)
+            } else null,
             modifier = Modifier.padding(
                 top = logoPadding.calculateTopPadding() + 52.dp,
                 start = logoPadding.calculateStartPadding(layoutDirection),
@@ -396,31 +399,31 @@ private fun AboutContentBody(
                         ),
                     ) {
                         ArrowPreference(
-                            title = "查看源代码",
-                            summary = "在 GitHub 上查看源代码",
+                            title = stringResource(R.string.about_source),
+                            summary = stringResource(R.string.about_source_summary),
                             onClick = { GitHub.openSource(context) },
                         )
                         ArrowPreference(
-                            title = "开放源代码许可",
-                            summary = "查看本应用所使用的第三方开源库及其许可证信息",
+                            title = stringResource(R.string.about_licenses),
+                            summary = stringResource(R.string.about_licenses_summary),
                             onClick = { showLicenseDialog = true },
                         )
                         ArrowPreference(
-                            title = "获取更新",
-                            summary = "检查软件更新和新功能",
+                            title = stringResource(R.string.about_get_updates),
+                            summary = stringResource(R.string.about_get_updates_summary),
                             onClick = { controller.showUpdateDialog = true },
                         )
                         if (controller.hasUpdate) {
                             ArrowPreference(
-                                title = "直接更新",
-                                summary = "跳过应用商店，直接下载并安装新版本",
+                                title = stringResource(R.string.about_direct_update),
+                                summary = stringResource(R.string.about_direct_update_summary),
                                 onClick = { controller.startDirectUpdate() },
                             )
                         }
                     }
 
                     if (developerMode) {
-                        SmallTitle("调试")
+                        SmallTitle(stringResource(R.string.about_debug))
                         Card(
                             modifier = Modifier
                                 .padding(horizontal = 12.dp)
@@ -454,8 +457,8 @@ private fun AboutContentBody(
                             ),
                         ) {
                             BasicComponent(
-                                title = "保存日志",
-                                summary = "将运行日志写入应用存储，便于反馈问题",
+                                title = stringResource(R.string.about_save_log),
+                                summary = stringResource(R.string.about_save_log_summary),
                                 onClick = { controller.changeLogEnabled(!controller.logEnabled) },
                                 endActions = {
                                     Switch(
@@ -470,8 +473,8 @@ private fun AboutContentBody(
                                 exit = fadeOut() + shrinkVertically(),
                             ) {
                                 BasicComponent(
-                                    title = "导出日志",
-                                    summary = "分享最新的日志文件",
+                                    title = stringResource(R.string.about_export_log),
+                                    summary = stringResource(R.string.about_export_log_summary),
                                     onClick = { controller.shareLog() },
                                 )
                             }
@@ -495,7 +498,7 @@ private fun AboutContentBody(
     if (developerMode) {
         WindowBottomSheet(
             show = showTextureSet,
-            title = "Texture Set",
+            title = stringResource(R.string.about_texture_settings),
             onDismissRequest = { showTextureSet = false },
             insideMargin = DpSize(0.dp, 0.dp),
         ) {
@@ -513,7 +516,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Effect Background Enabled",
+                            title = stringResource(R.string.about_effect_background),
                             endActions = {
                                 Switch(
                                     checked = effectBackground.value,
@@ -525,7 +528,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Dynamic Background Enabled",
+                            title = stringResource(R.string.about_dynamic_background),
                             endActions = {
                                 Switch(
                                     checked = dynamicBackground.value,
@@ -537,7 +540,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Blur Enable",
+                            title = stringResource(R.string.about_blur_enabled),
                             endActions = {
                                 Switch(
                                     checked = blurEnable,
@@ -549,7 +552,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Blur Radius",
+                            title = stringResource(R.string.about_blur_radius),
                             endActions = { ValueText("${blurRadius.toInt()}") },
                             bottomAction = {
                                 Slider(
@@ -562,7 +565,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Noise",
+                            title = stringResource(R.string.about_noise),
                             endActions = { ValueText("${(noiseCoefficient * 10000).toInt() / 10000f}") },
                             bottomAction = {
                                 Slider(
@@ -575,7 +578,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Brightness",
+                            title = stringResource(R.string.about_brightness),
                             endActions = { ValueText("${(brightness * 100).toInt() / 100f}") },
                             bottomAction = {
                                 Slider(
@@ -588,7 +591,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Contrast",
+                            title = stringResource(R.string.about_contrast),
                             endActions = { ValueText("${(contrast * 100).toInt() / 100f}") },
                             bottomAction = {
                                 Slider(
@@ -601,7 +604,7 @@ private fun AboutContentBody(
                     }
                     item {
                         BasicComponent(
-                            title = "Saturation",
+                            title = stringResource(R.string.about_saturation),
                             endActions = { ValueText("${(saturation * 100).toInt() / 100f}") },
                             bottomAction = {
                                 Slider(
@@ -613,12 +616,15 @@ private fun AboutContentBody(
                         )
                     }
                     item {
-                        val currentConfigName = configEntries.getOrNull(blendModeIndex)?.key ?: "Default"
-                        val modeId = blendConfigs[currentConfigName]
+                        val currentConfig = configEntries.getOrElse(blendModeIndex) { configEntries.first() }
                         BasicComponent(
-                            title = "Blend Mode",
+                            title = stringResource(R.string.about_blend_mode),
                             endActions = {
-                                ValueText(currentConfigName + if (modeId != null) " ($modeId)" else "")
+                                ValueText(stringResource(
+                                    R.string.about_blend_value,
+                                    stringResource(currentConfig.key),
+                                    currentConfig.value.toString(),
+                                ))
                             },
                             bottomAction = {
                                 Row(
@@ -626,7 +632,7 @@ private fun AboutContentBody(
                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     TextButton(
-                                        text = "Prev",
+                                        text = stringResource(R.string.about_previous),
                                         onClick = {
                                             blendModeIndex =
                                                 (blendModeIndex - 1 + blendConfigs.size) % blendConfigs.size
@@ -634,7 +640,7 @@ private fun AboutContentBody(
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(
-                                        text = "Next",
+                                        text = stringResource(R.string.about_next),
                                         onClick = {
                                             blendModeIndex = (blendModeIndex + 1) % blendConfigs.size
                                         },
@@ -692,13 +698,13 @@ private fun UpdateDialog(controller: AboutController) {
     WindowDialog(
         show = controller.showUpdateDialog,
         onDismissRequest = { controller.showUpdateDialog = false },
-        title = "获取更新",
+        title = stringResource(R.string.about_get_updates),
     ) {
         Column {
             if (controller.hasUpdate) {
                 Text(
                     modifier = Modifier.padding(bottom = 12.dp),
-                    text = "发现新版本 ${controller.remoteVersion}",
+                    text = stringResource(R.string.settings_new_version, controller.remoteVersion),
                     color = MiuixTheme.colorScheme.primary,
                 )
             }
@@ -724,7 +730,7 @@ private fun UpdateDialog(controller: AboutController) {
                 )
                 HorizontalDivider()
                 BasicComponent(
-                    title = "QQ 群",
+                    title = stringResource(R.string.about_qq_group),
                     onClick = {
                         QqGroup.open(context)
                         controller.showUpdateDialog = false
@@ -740,7 +746,7 @@ private fun UpdateDialog(controller: AboutController) {
             TextButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { controller.showUpdateDialog = false },
-                text = "取消",
+                text = stringResource(R.string.settings_cancel),
             )
         }
     }
@@ -752,7 +758,7 @@ private fun ErrorDialog(controller: AboutController) {
     WindowDialog(
         show = true,
         onDismissRequest = { controller.dismissError() },
-        title = "更新失败",
+        title = stringResource(R.string.about_update_failed),
     ) {
         Column {
             Text(text = message, color = MiuixTheme.colorScheme.onSurface)
@@ -760,7 +766,7 @@ private fun ErrorDialog(controller: AboutController) {
             TextButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { controller.dismissError() },
-                text = "关闭",
+                text = stringResource(R.string.about_close),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
@@ -773,7 +779,7 @@ private fun LicenseDialog(onDismiss: () -> Unit) {
     WindowDialog(
         show = true,
         onDismissRequest = onDismiss,
-        title = "开放源代码许可",
+        title = stringResource(R.string.about_licenses),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -787,7 +793,7 @@ private fun LicenseDialog(onDismiss: () -> Unit) {
             TextButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = onDismiss,
-                text = "关闭",
+                text = stringResource(R.string.about_close),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
@@ -834,7 +840,7 @@ private fun EffectVariantPreference(
     val hapticFeedback = LocalHapticFeedback.current
 
     BasicComponent(
-        title = "Effect Variant",
+        title = stringResource(R.string.about_effect_variant),
         insideMargin = PaddingValues(16.dp, 0.dp, 16.dp, 0.dp),
         onClick = {
             isDropdownExpanded = !isDropdownExpanded

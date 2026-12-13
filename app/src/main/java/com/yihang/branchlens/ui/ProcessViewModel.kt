@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import com.yihang.branchlens.R
+import com.yihang.branchlens.data.AppLanguage
 import com.yihang.branchlens.data.AppSettings
 import com.yihang.branchlens.data.DataSource
 import com.yihang.branchlens.data.ProcessCategory
@@ -179,25 +181,18 @@ class ProcessViewModel(app: Application) : AndroidViewModel(app) {
                     val snap = repository.snapshot(newMode, categories)
                     withContext(Dispatchers.Main) {
                         if (snap.source == DataSource.NORMAL) {
-                            val timing = if (developerMode) {
-                                " · 脚本 ${fmtSec(snap.rootMs)} · 总耗时 ${fmtSec(snap.fetchMs)}"
+                            val message = if (newMode == ProcessMode.ROOT) {
+                                R.string.mode_root_unavailable
+                            } else if (ShizukuShell.serviceRunning()) {
+                                ensureShizukuPermission()
+                                R.string.mode_grant_shizuku
                             } else {
-                                ""
+                                R.string.mode_start_shizuku
                             }
-                            when (newMode) {
-                                ProcessMode.ROOT ->
-                                    toast("未检测到 Root 权限，请确认设备已 root 或选择其它模式$timing")
-                                ProcessMode.SHIZUKU ->
-                                    if (ShizukuShell.serviceRunning()) {
-                                        ensureShizukuPermission()
-                                        toast("请先授权 Shizuku，再重新选择$timing")
-                                    } else {
-                                        toast("请先安装并启动 Shizuku App$timing")
-                                    }
-                            }
+                            showModeResult(message, snap)
                         } else {
                             if (developerMode) {
-                                toast("检测成功 · 脚本 ${fmtSec(snap.rootMs)} · 总耗时 ${fmtSec(snap.fetchMs)}")
+                                showModeResult(R.string.mode_probe_success, snap)
                             }
                             mode = newMode
                             AppSettings.setMode(appContext, newMode)
@@ -236,11 +231,22 @@ class ProcessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun toast(message: String) {
-        AppSnackbar.show(message)
+    private fun showModeResult(messageId: Int, snapshot: ProcessSnapshot) {
+        val context = AppLanguage.localizedContext(appContext)
+        val message = context.getString(messageId)
+        AppSnackbar.show(
+            if (developerMode) {
+                context.getString(
+                    R.string.mode_probe_timing,
+                    message,
+                    snapshot.rootMs / 1000.0,
+                    snapshot.fetchMs / 1000.0,
+                )
+            } else {
+                message
+            },
+        )
     }
-
-    private fun fmtSec(ms: Long): String = String.format(java.util.Locale.US, "%.2fs", ms / 1000.0)
 
     fun refresh() {
         scope.launch {
@@ -274,7 +280,11 @@ class ProcessViewModel(app: Application) : AndroidViewModel(app) {
         scope.launch {
             val ok = repository.kill(info.pid, mode)
             withContext(Dispatchers.Main) {
-                toast(if (ok) "已终止 ${info.name}" else "终止失败（需要 Root 权限）")
+                val context = AppLanguage.localizedContext(appContext)
+                AppSnackbar.show(
+                    if (ok) context.getString(R.string.process_terminated, info.name)
+                    else context.getString(R.string.process_termination_failed),
+                )
             }
         }
     }

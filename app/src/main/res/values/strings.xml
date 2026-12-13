@@ -1,4 +1,16 @@
 <resources>
-    <string name="app_name">枝览</string>
-    <string name="about_title">关于</string>
+    <string name="app_name">BranchLens</string>
+    <string name="about_title">About</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_settings">Settings</string>
+    <string name="mode_root_unavailable">Root access was not detected. Root your device or choose another mode.</string>
+    <string name="mode_grant_shizuku">Grant Shizuku permission, then select the mode again.</string>
+    <string name="mode_start_shizuku">Install and start Shizuku first.</string>
+    <string name="mode_probe_success">Mode check passed</string>
+    <string name="mode_probe_timing">%1$s · Script: %2$.2f s · Total: %3$.2f s</string>
+    <string name="process_terminated">Terminated %1$s</string>
+    <string name="process_termination_failed">Could not terminate the process (requires root access)</string>
+    <string name="link_open_failed">Could not open the link</string>
+    <string name="qq_clipboard_label">QQ group</string>
+    <string name="qq_join_failed">Could not open the invite. Copied group number %1$s.</string>
 </resources>

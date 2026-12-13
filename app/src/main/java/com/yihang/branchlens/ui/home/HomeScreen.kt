@@ -3,7 +3,6 @@ package com.yihang.branchlens.ui.home
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,8 +26,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yihang.branchlens.R
 import com.yihang.branchlens.data.DataSource
 import com.yihang.branchlens.data.ProcessCategory
 import com.yihang.branchlens.data.ProcessInfo
@@ -62,7 +64,6 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import java.util.Locale
 
 private data class ProcessGroup(
     val key: String,
@@ -76,7 +77,7 @@ private data class ProcessGroup(
 
 /** 排序项：顺序与 [SortOrder] 一致。 */
 private val SORT_ORDERS = listOf(SortOrder.RAM, SortOrder.CPU, SortOrder.NAME)
-private val SORT_LABELS = listOf("RAM 占用", "CPU 占用", "名称 (A-Z)")
+private val SORT_LABELS = listOf(R.string.process_sort_ram, R.string.process_sort_cpu, R.string.process_sort_name)
 
 @Composable
 fun HomeScreen(
@@ -124,7 +125,7 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = "枝览",
+                title = stringResource(R.string.app_name),
                 color = Color.Transparent,
                 modifier = Modifier.miuixBlurEffect(
                     backdrop = topBarBackdrop,
@@ -136,7 +137,7 @@ fun HomeScreen(
                     // 排序方式：单选列表
                     val sortSelectedIndex = SORT_ORDERS.indexOf(viewModel.sortOrder).coerceAtLeast(0)
                     IconButton(onClick = { sortMenuOpen = true }) {
-                        Icon(MiuixIcons.Symbol.Sort1.toImageVector(), contentDescription = "排序方式")
+                        Icon(MiuixIcons.Symbol.Sort1.toImageVector(), contentDescription = stringResource(R.string.process_sort))
                     }
                     OverlayListPopup(
                         show = sortMenuOpen,
@@ -146,7 +147,7 @@ fun HomeScreen(
                         ListPopupColumn {
                             SORT_LABELS.forEachIndexed { index, label ->
                                 DropdownImpl(
-                                    text = label,
+                                    text = stringResource(label),
                                     optionSize = SORT_LABELS.size,
                                     isSelected = sortSelectedIndex == index,
                                     index = index,
@@ -160,7 +161,7 @@ fun HomeScreen(
                     }
                     // 筛选器：三个分类开关
                     IconButton(onClick = { filterMenuOpen = true }) {
-                        Icon(MiuixIcons.Symbol.More.toImageVector(), contentDescription = "更多")
+                        Icon(MiuixIcons.Symbol.More.toImageVector(), contentDescription = stringResource(R.string.process_more))
                     }
                     OverlayListPopup(
                         show = filterMenuOpen,
@@ -169,19 +170,19 @@ fun HomeScreen(
                     ) {
                         ListPopupColumn {
                             SwitchPreference(
-                                title = "显示用户应用",
+                                title = stringResource(R.string.process_show_user),
                                 checked = ProcessCategory.USER in viewModel.categories,
                                 onCheckedChange = { viewModel.toggleCategory(ProcessCategory.USER) },
                             )
                             HorizontalDivider()
                             SwitchPreference(
-                                title = "显示系统应用",
+                                title = stringResource(R.string.process_show_system),
                                 checked = ProcessCategory.SYSTEM in viewModel.categories,
                                 onCheckedChange = { viewModel.toggleCategory(ProcessCategory.SYSTEM) },
                             )
                             HorizontalDivider()
                             SwitchPreference(
-                                title = "显示 Linux 进程",
+                                title = stringResource(R.string.process_show_linux),
                                 checked = ProcessCategory.LINUX in viewModel.categories,
                                 onCheckedChange = { viewModel.toggleCategory(ProcessCategory.LINUX) },
                             )
@@ -196,7 +197,7 @@ fun HomeScreen(
                         onSearch = { query = it },
                         expanded = searchExpanded,
                         onExpandedChange = { searchExpanded = it },
-                        label = "搜索进程",
+                        label = stringResource(R.string.process_search),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
@@ -207,27 +208,31 @@ fun HomeScreen(
         },
     ) { paddingValues ->
         val statusText = if (!viewModel.hasSnapshot) {
-            "正在检测..."
+            stringResource(R.string.process_detecting)
         } else {
-            val sourceLabel = when (snapshot.source) {
-                DataSource.NORMAL -> "普通模式（信息有限）"
-                DataSource.ROOT -> "Root 模式"
-                DataSource.SHIZUKU -> "Shizuku 模式"
-            }
+            val sourceLabel = stringResource(when (snapshot.source) {
+                DataSource.NORMAL -> R.string.process_source_normal
+                DataSource.ROOT -> R.string.process_source_root
+                DataSource.SHIZUKU -> R.string.process_source_shizuku
+            })
             val degraded = when {
                 viewModel.mode == ProcessMode.ROOT && snapshot.source != DataSource.ROOT ->
-                    " · Root 不可用，已降级"
+                    stringResource(R.string.process_fallback_root)
                 viewModel.mode == ProcessMode.SHIZUKU && snapshot.source != DataSource.SHIZUKU ->
-                    " · Shizuku 不可用，已降级"
-                else -> ""
+                    stringResource(R.string.process_fallback_shizuku)
+                else -> null
             }
-            buildString {
-                append("共 ${groups.size} 个进程组 · $sourceLabel$degraded")
+            listOfNotNull(
+                pluralStringResource(R.plurals.process_group_count, groups.size, groups.size),
+                sourceLabel,
+                degraded,
                 if (viewModel.developerMode) {
-                    append(" · 总耗时 ${fmtSec(snapshot.fetchMs)}")
-                    if (snapshot.rootMs > 0) append(" · 脚本 ${fmtSec(snapshot.rootMs)}")
-                }
-            }
+                    stringResource(R.string.process_fetch_time, snapshot.fetchMs / 1000.0)
+                } else null,
+                if (viewModel.developerMode && snapshot.rootMs > 0) {
+                    stringResource(R.string.process_script_time, snapshot.rootMs / 1000.0)
+                } else null,
+            ).joinToString(" · ")
         }
 
         val listTopPadding = paddingValues.calculateTopPadding() + 6.dp
@@ -237,7 +242,12 @@ fun HomeScreen(
             isRefreshing = viewModel.isRefreshing,
             pullToRefreshState = rememberPullToRefreshState(),
             onRefresh = { viewModel.refresh() },
-            refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新…", "刷新完成"),
+            refreshTexts = listOf(
+                stringResource(R.string.process_pull_refresh),
+                stringResource(R.string.process_release_refresh),
+                stringResource(R.string.process_refreshing),
+                stringResource(R.string.process_refreshed),
+            ),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = listTopPadding),
         ) {
@@ -265,7 +275,7 @@ fun HomeScreen(
                                 Modifier.fillParentMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("无进程", color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                                Text(stringResource(R.string.process_empty), color = MiuixTheme.colorScheme.onSurfaceSecondary)
                             }
                         }
                     } else {
@@ -310,10 +320,11 @@ private fun ProcessGroupCard(
         val hasCpu = group.processes.any { it.cpuPercent != null }
         ArrowPreference(
             title = group.displayName,
-            summary = buildString {
-                append("${group.processes.size} 个进程 · ${formatMem(group.totalMem)}")
-                if (hasCpu) append(" · ${formatPercent(group.totalCpu)}")
-            },
+            summary = listOfNotNull(
+                pluralStringResource(R.plurals.process_count, group.processes.size, group.processes.size),
+                formatProcessMemory(group.totalMem),
+                if (hasCpu) formatProcessPercent(group.totalCpu) else null,
+            ).joinToString(" · "),
             startAction = if (iconBitmap != null) {
                 {
                     // 44dp = 36dp 图标 + 8dp 补白：左侧 16dp 边距与图标→文字 16dp 间距对称
@@ -341,8 +352,9 @@ private fun ProcessGroupCard(
                 // 子进程行：同应用的小图标（28dp），在父图标的 36dp 区域内居中
                 ArrowPreference(
                     title = info.name,
-                    summary = "${formatMem(info.memKb)} · " +
-                        (info.cpuPercent?.let { formatPercent(it) } ?: "CPU —"),
+                    summary = "${formatProcessMemory(info.memKb)} · " +
+                        (info.cpuPercent?.let { formatProcessPercent(it) }
+                            ?: stringResource(R.string.process_cpu_unavailable)),
                     startAction = if (iconBitmap != null) {
                         {
                             Row(
@@ -408,12 +420,12 @@ private fun groupComparator(sortOrder: SortOrder): Comparator<ProcessGroup> = wh
     SortOrder.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.displayName }
 }
 
-private fun formatMem(kb: Long): String = when {
-    kb >= 1024 * 1024 -> String.format(Locale.US, "%.1f GB", kb / 1024.0 / 1024.0)
-    kb >= 1024 -> String.format(Locale.US, "%.1f MB", kb / 1024.0)
-    else -> "$kb KB"
+@Composable
+internal fun formatProcessMemory(kb: Long): String = when {
+    kb >= 1024 * 1024 -> stringResource(R.string.process_memory_gb, kb / 1024.0 / 1024.0)
+    kb >= 1024 -> stringResource(R.string.process_memory_mb, kb / 1024.0)
+    else -> stringResource(R.string.process_memory_kb, kb)
 }
 
-private fun formatPercent(v: Float): String = String.format(Locale.US, "%.1f%%", v)
-
-private fun fmtSec(ms: Long): String = String.format(Locale.US, "%.2fs", ms / 1000.0)
+@Composable
+internal fun formatProcessPercent(value: Float): String = stringResource(R.string.process_percent, value)

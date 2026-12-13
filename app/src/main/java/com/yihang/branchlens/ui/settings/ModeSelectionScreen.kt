@@ -19,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.yihang.branchlens.R
 import com.yihang.branchlens.data.ProcessMode
 import com.yihang.branchlens.ui.ProcessViewModel
 import com.yihang.branchlens.ui.effect.MiuixBackdropSurface
@@ -62,14 +64,14 @@ fun ModeSelectionScreen(viewModel: ProcessViewModel, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize(),
         topBar = {
             MiuixTopAppBar(
-                title = "授权方式",
+                title = stringResource(R.string.settings_access_method),
                 backdrop = backdrop,
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             MiuixIcons.Symbol.Back.toImageVector(),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.settings_back),
                         )
                     }
                 },
@@ -95,20 +97,18 @@ fun ModeSelectionScreen(viewModel: ProcessViewModel, onBack: () -> Unit) {
             ) {
                 item {
                     MiuixSettingsTipCard(
-                        "本板块会检测设备上所有可供本应用使用的授权方式，并允许你选择一种作为全局授权，" +
-                            "用于读取进程信息等需要提权的操作。这里仅检测其可用性；" +
-                            "所需权限会在应用实际使用时再申请。应用显示的内容会根据你的选择而变化。",
+                        stringResource(R.string.settings_access_explanation),
                     )
                 }
 
                 item {
                     MiuixSettingsTipCard(
-                        "普通模式无需权限但只能看到本应用进程；Root / Shizuku 可查看全部进程。",
+                        stringResource(R.string.settings_access_comparison),
                     )
                 }
 
                 item {
-                    SmallTitle(text = "授权方式")
+                    SmallTitle(text = stringResource(R.string.settings_access_method))
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
@@ -116,36 +116,36 @@ fun ModeSelectionScreen(viewModel: ProcessViewModel, onBack: () -> Unit) {
                     ) {
                         CheckboxPreference(
                             checkboxLocation = CheckboxLocation.End,
-                            title = "自动",
-                            summary = "优先 Root → Shizuku → 普通",
+                            title = stringResource(R.string.settings_mode_auto),
+                            summary = stringResource(R.string.settings_mode_auto_summary),
                             checked = viewModel.mode == ProcessMode.AUTO,
                             onCheckedChange = { viewModel.changeMode(ProcessMode.AUTO) },
                         )
 
                         CheckboxPreference(
                             checkboxLocation = CheckboxLocation.End,
-                            title = "普通模式",
-                            summary = "系统 API，无需额外权限，只能看到本应用进程",
+                            title = stringResource(R.string.settings_mode_normal),
+                            summary = stringResource(R.string.settings_mode_normal_summary),
                             checked = viewModel.mode == ProcessMode.NORMAL,
                             onCheckedChange = { viewModel.changeMode(ProcessMode.NORMAL) },
                         )
 
                         CheckboxPreference(
                             checkboxLocation = CheckboxLocation.End,
-                            title = "ROOT 模式",
-                            summary = "需要已 ROOT 的设备，可查看全部进程",
+                            title = stringResource(R.string.settings_mode_root),
+                            summary = stringResource(R.string.settings_mode_root_summary),
                             checked = viewModel.mode == ProcessMode.ROOT,
                             onCheckedChange = { viewModel.changeMode(ProcessMode.ROOT) },
                         )
 
                         CheckboxPreference(
                             checkboxLocation = CheckboxLocation.End,
-                            title = "Shizuku / ADB 模式",
-                            summary = when {
-                                viewModel.shizukuPermissionGranted -> "运行中"
-                                viewModel.shizukuServiceRunning -> "请授予枝览访问 Shizuku 的权限"
-                                else -> "请激活 Shizuku 或 Sui"
-                            },
+                            title = stringResource(R.string.settings_mode_shizuku),
+                            summary = stringResource(when {
+                                viewModel.shizukuPermissionGranted -> R.string.settings_shizuku_running
+                                viewModel.shizukuServiceRunning -> R.string.settings_shizuku_grant
+                                else -> R.string.settings_shizuku_activate
+                            }),
                             checked = viewModel.mode == ProcessMode.SHIZUKU,
                             onCheckedChange = { viewModel.changeMode(ProcessMode.SHIZUKU) },
                         )

@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">枝览</string>
+    <string name="about_title">关于</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_settings">设置</string>
+    <string name="mode_root_unavailable">未检测到 Root 权限，请确认设备已 root 或选择其它模式。</string>
+    <string name="mode_grant_shizuku">请先授权 Shizuku，再重新选择。</string>
+    <string name="mode_start_shizuku">请先安装并启动 Shizuku 应用。</string>
+    <string name="mode_probe_success">检测成功</string>
+    <string name="mode_probe_timing">%1$s · 脚本 %2$.2f 秒 · 总耗时 %3$.2f 秒</string>
+    <string name="process_terminated">已终止 %1$s</string>
+    <string name="process_termination_failed">终止失败（需要 Root 权限）</string>
+    <string name="link_open_failed">无法打开链接</string>
+    <string name="qq_clipboard_label">QQ群</string>
+    <string name="qq_join_failed">无法打开加群入口，已复制群号 %1$s</string>
+</resources>

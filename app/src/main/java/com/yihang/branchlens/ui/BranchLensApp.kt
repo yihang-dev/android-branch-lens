@@ -20,7 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.yihang.branchlens.R
 import com.yihang.branchlens.data.ProcessInfo
 import com.yihang.branchlens.ui.effect.miuixBlurEffect
 import com.yihang.branchlens.ui.effect.rememberMiuixBlurBackdrop
@@ -71,14 +73,18 @@ sealed interface Route : NavKey {
 }
 
 @Composable
-fun BranchLensApp(viewModel: ProcessViewModel) {
+fun BranchLensApp(
+    viewModel: ProcessViewModel,
+    languageTag: String,
+    onLanguageChange: (String) -> Unit,
+) {
     val controller = remember { ThemeController(ColorSchemeMode.System) }
     MiuixTheme(controller = controller) {
         // 显式指定超类型 Route，保证整个密封层级都能序列化（保存/恢复返回栈）
         val backStack = rememberNavBackStack<Route>(Route.Main)
         Box(modifier = Modifier.fillMaxSize()) {
             if (!viewModel.modeChosen) {
-                ModeSetupScreen(viewModel)
+                ModeSetupScreen(viewModel, languageTag, onLanguageChange)
             } else {
                 // NavDisplay 要求 contentKey 全局唯一，先把历史残留的重复项清掉
                 if (backStack.size != backStack.distinct().size) {
@@ -87,11 +93,13 @@ fun BranchLensApp(viewModel: ProcessViewModel) {
                     backStack.addAll(repaired)
                 }
 
-                val navContent: NavEntryBuilder.() -> Unit = remember(backStack) {
+                val navContent: NavEntryBuilder.() -> Unit = remember(backStack, languageTag, onLanguageChange) {
                     {
                         entry<Route.Main> {
                             MainScreen(
                                 viewModel = viewModel,
+                                languageTag = languageTag,
+                                onLanguageChange = onLanguageChange,
                                 onOpenProcess = { info ->
                                     viewModel.openDetail(info)
                                     backStack.add(Route.Process)
@@ -158,6 +166,8 @@ fun BranchLensApp(viewModel: ProcessViewModel) {
 @Composable
 private fun MainScreen(
     viewModel: ProcessViewModel,
+    languageTag: String,
+    onLanguageChange: (String) -> Unit,
     onOpenProcess: (ProcessInfo) -> Unit,
     onOpenMode: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -195,14 +205,14 @@ private fun MainScreen(
                         selected = pagerState.currentPage == 0,
                         onClick = { scope.launch { pagerState.springAnimateToPage(0) } },
                         icon = MiuixIcons.Symbol.HomeScreen.toImageVector(),
-                        label = "首页",
+                        label = stringResource(R.string.nav_home),
                     )
                     NavigationBarItem(
                         modifier = Modifier.weight(1f),
                         selected = pagerState.currentPage == 1,
                         onClick = { scope.launch { pagerState.springAnimateToPage(1) } },
                         icon = MiuixIcons.Symbol.AppSettings.toImageVector(),
-                        label = "设置",
+                        label = stringResource(R.string.nav_settings),
                     )
                 }
             }
@@ -236,6 +246,8 @@ private fun MainScreen(
                         )
                         1 -> SettingsMainScreen(
                             viewModel = viewModel,
+                            languageTag = languageTag,
+                            onLanguageChange = onLanguageChange,
                             onOpenMode = onOpenMode,
                             onOpenAbout = onOpenAbout,
                             bottomPadding = bottomInset,

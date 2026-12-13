@@ -3,13 +3,14 @@ package com.yihang.branchlens.util
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.yihang.branchlens.R
+import com.yihang.branchlens.ui.widgets.AppSnackbar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import com.yihang.branchlens.ui.widgets.AppSnackbar
 
 /**
  * GitHub 交互：源码 / 版本页跳转、Release 检查与安装包下载。
@@ -49,8 +50,12 @@ object GitHub {
 
     /** 版本信息文案：「稳定版 · 1.0 (1)」/「预览版 · 1.0 (1)」。 */
     fun versionInfo(context: Context): String {
-        val level = if (isDebuggable(context)) "预览版" else "稳定版"
-        return "$level · ${appVersion(context)} (${appVersionCode(context)})"
+        val format = if (isDebuggable(context)) {
+            R.string.settings_version_info_preview
+        } else {
+            R.string.settings_version_info_stable
+        }
+        return context.getString(format, appVersion(context), appVersionCode(context))
     }
 
     /** 应用是否可调试（决定版本信息里显示「稳定版」还是「预览版」）。 */
@@ -60,7 +65,7 @@ object GitHub {
 
     fun openSource(context: Context) {
         if (!isConfigured) {
-            toast(context, "GitHub 仓库地址尚未配置")
+            AppSnackbar.show(context.getString(R.string.about_repository_unconfigured))
             return
         }
         openUrl(context, repoUrl)
@@ -68,7 +73,7 @@ object GitHub {
 
     fun openReleases(context: Context) {
         if (!isConfigured) {
-            toast(context, "GitHub 仓库地址尚未配置")
+            AppSnackbar.show(context.getString(R.string.about_repository_unconfigured))
             return
         }
         openUrl(context, releasesUrl)
@@ -79,7 +84,7 @@ object GitHub {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-        }.onFailure { toast(context, "无法打开链接") }
+        }.onFailure { AppSnackbar.show(context.getString(R.string.link_open_failed)) }
     }
 
     /** 拉取最新 Release；未配置仓库、无网络或解析失败都返回 null。 */
@@ -180,9 +185,5 @@ object GitHub {
         } finally {
             conn.disconnect()
         }
-    }
-
-    private fun toast(context: Context, message: String) {
-        AppSnackbar.show(message)
     }
 }

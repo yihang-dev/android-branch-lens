@@ -24,9 +24,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yihang.branchlens.R
 import com.yihang.branchlens.data.AppSettings
 import com.yihang.branchlens.data.ProcessMode
 import com.yihang.branchlens.ui.ProcessViewModel
@@ -37,6 +40,7 @@ import com.yihang.branchlens.ui.widgets.MiuixSwitchWidget
 import com.yihang.branchlens.ui.widgets.MiuixTopAppBar
 import com.yihang.branchlens.util.GitHub
 import com.yihang.branchlens.util.UpdateCenter
+import java.util.Locale
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -49,7 +53,10 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.CheckboxLocation
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -66,6 +73,8 @@ fun SettingsMainScreen(
     viewModel: ProcessViewModel,
     onOpenMode: () -> Unit,
     onOpenAbout: () -> Unit,
+    languageTag: String,
+    onLanguageChange: (String) -> Unit,
     bottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -79,16 +88,19 @@ fun SettingsMainScreen(
     LaunchedEffect(Unit) { UpdateCenter.refresh(context) }
 
     val aboutSummary = if (UpdateCenter.hasUpdate) {
-        "发现新版本 ${UpdateCenter.remoteVersion}"
+        stringResource(R.string.settings_new_version, UpdateCenter.remoteVersion)
     } else {
-        "${if (GitHub.isDebuggable(context)) "预览版" else "稳定版"} ${GitHub.appVersion(context)}"
+        stringResource(
+            if (GitHub.isDebuggable(context)) R.string.settings_version_preview else R.string.settings_version_stable,
+            GitHub.appVersion(context),
+        )
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             MiuixTopAppBar(
-                title = "设置",
+                title = stringResource(R.string.settings_title),
                 backdrop = topBarBackdrop,
                 scrollBehavior = scrollBehavior,
             )
@@ -114,7 +126,7 @@ fun SettingsMainScreen(
             ) {
                 item { Spacer(modifier = Modifier.height(12.dp)) }
 
-                item { SmallTitle("通用") }
+                item { SmallTitle(stringResource(R.string.settings_general)) }
                 item {
                     Card(
                         modifier = Modifier
@@ -122,21 +134,22 @@ fun SettingsMainScreen(
                             .padding(bottom = 12.dp),
                     ) {
                         ArrowPreference(
-                            title = "授权方式",
+                            title = stringResource(R.string.settings_access_method),
                             summary = modeLabel(viewModel.mode),
                             onClick = onOpenMode,
                         )
+                        LanguagePreference(languageTag, onLanguageChange)
                     }
                 }
 
                 // 未使用特权时提示能力受限，对应原页面「无特权」时的提示卡片
                 if (viewModel.mode == ProcessMode.NORMAL) {
                     item {
-                        MiuixSettingsTipCard("不使用特权时，只能看到本应用进程。")
+                        MiuixSettingsTipCard(stringResource(R.string.settings_no_privileges))
                     }
                 }
 
-                item { SmallTitle("高级") }
+                item { SmallTitle(stringResource(R.string.settings_advanced)) }
                 item {
                     Card(
                         modifier = Modifier
@@ -144,8 +157,8 @@ fun SettingsMainScreen(
                             .padding(bottom = 12.dp),
                     ) {
                         MiuixSwitchWidget(
-                            title = "开发者模式",
-                            description = "显示 Root 检测 / 进程获取耗时",
+                            title = stringResource(R.string.settings_developer_mode),
+                            description = stringResource(R.string.settings_developer_mode_description),
                             checked = viewModel.developerMode,
                             onCheckedChange = { viewModel.changeDeveloperMode(it) },
                         )
@@ -153,7 +166,7 @@ fun SettingsMainScreen(
                     }
                 }
 
-                item { SmallTitle("其他") }
+                item { SmallTitle(stringResource(R.string.settings_other)) }
                 item {
                     Card(
                         modifier = Modifier
@@ -161,7 +174,7 @@ fun SettingsMainScreen(
                             .padding(bottom = 12.dp),
                     ) {
                         ArrowPreference(
-                            title = "关于",
+                            title = stringResource(R.string.about_title),
                             summary = aboutSummary,
                             summaryColor = BasicComponentColors(
                                 color = if (UpdateCenter.hasUpdate) {
@@ -181,12 +194,52 @@ fun SettingsMainScreen(
 }
 
 @Composable
+internal fun LanguagePreference(languageTag: String, onLanguageChange: (String) -> Unit) {
+    var showDialog by remember { mutableStateOf(false) }
+    val options = listOf(
+        "" to stringResource(R.string.settings_language_system),
+        "en" to stringResource(R.string.settings_language_english),
+        "zh-CN" to stringResource(R.string.settings_language_chinese),
+    )
+    val selectedTag = when (Locale.forLanguageTag(languageTag).language) {
+        "en" -> "en"
+        "zh" -> "zh-CN"
+        else -> ""
+    }
+    val selected = options.first { (tag, _) -> tag == selectedTag }
+    val title = stringResource(R.string.settings_language)
+
+    ArrowPreference(title = title, summary = selected.second, onClick = { showDialog = true })
+
+    // 首次启动引导页在导航容器之外，语言弹窗需要独立窗口。
+    WindowDialog(show = showDialog, title = title, onDismissRequest = { showDialog = false }) {
+        Column {
+            options.forEach { (tag, label) ->
+                CheckboxPreference(
+                    title = label,
+                    checkboxLocation = CheckboxLocation.End,
+                    checked = selected.first == tag,
+                    onCheckedChange = {
+                        showDialog = false
+                        if (tag != selectedTag) onLanguageChange(tag)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun RefreshIntervalPreference(viewModel: ProcessViewModel) {
     var showDialog by remember { mutableStateOf(false) }
 
     BasicComponent(
-        title = "列表刷新速度",
-        summary = "${viewModel.refreshSeconds} 秒",
+        title = stringResource(R.string.settings_refresh_interval),
+        summary = pluralStringResource(
+            R.plurals.settings_refresh_seconds,
+            viewModel.refreshSeconds,
+            viewModel.refreshSeconds,
+        ),
         onClick = { showDialog = true },
     )
 
@@ -218,7 +271,7 @@ private fun RefreshIntervalDialog(
 
     OverlayDialog(
         show = true,
-        title = "列表刷新速度",
+        title = stringResource(R.string.settings_refresh_interval),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -229,14 +282,18 @@ private fun RefreshIntervalDialog(
         ) {
             TextField(
                 state = state,
-                label = "${AppSettings.DEFAULT_REFRESH_SECONDS}（默认）",
+                label = stringResource(R.string.settings_refresh_default, AppSettings.DEFAULT_REFRESH_SECONDS),
                 useLabelAsPlaceholder = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = "输入 ${AppSettings.MIN_REFRESH_SECONDS} - ${AppSettings.MAX_REFRESH_SECONDS} 秒，" +
-                    "默认 ${AppSettings.DEFAULT_REFRESH_SECONDS} 秒",
+                text = stringResource(
+                    R.string.settings_refresh_range,
+                    AppSettings.MIN_REFRESH_SECONDS,
+                    AppSettings.MAX_REFRESH_SECONDS,
+                    AppSettings.DEFAULT_REFRESH_SECONDS,
+                ),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -245,12 +302,12 @@ private fun RefreshIntervalDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    text = "恢复默认",
+                    text = stringResource(R.string.settings_restore_default),
                     onClick = onRestoreDefault,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "确定",
+                    text = stringResource(R.string.settings_confirm),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
                         val value = state.text.toString().filter { it.isDigit() }.toIntOrNull()
@@ -263,9 +320,12 @@ private fun RefreshIntervalDialog(
     }
 }
 
-private fun modeLabel(mode: ProcessMode): String = when (mode) {
-    ProcessMode.AUTO -> "自动"
-    ProcessMode.NORMAL -> "普通模式"
-    ProcessMode.ROOT -> "Root 模式"
-    ProcessMode.SHIZUKU -> "Shizuku / ADB 模式"
-}
+@Composable
+private fun modeLabel(mode: ProcessMode): String = stringResource(
+    when (mode) {
+        ProcessMode.AUTO -> R.string.settings_mode_auto
+        ProcessMode.NORMAL -> R.string.settings_mode_normal
+        ProcessMode.ROOT -> R.string.settings_mode_root
+        ProcessMode.SHIZUKU -> R.string.settings_mode_shizuku
+    },
+)

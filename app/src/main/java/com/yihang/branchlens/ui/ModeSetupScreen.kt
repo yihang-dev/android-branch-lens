@@ -52,6 +52,7 @@ import com.yihang.branchlens.data.ProcessMode
 import com.yihang.branchlens.ui.effect.BiuBackground
 import com.yihang.branchlens.ui.effect.miuixBlurEffect
 import com.yihang.branchlens.ui.effect.rememberMiuixBlurBackdrop
+import com.yihang.branchlens.ui.settings.LanguagePreference
 import com.yihang.branchlens.ui.widgets.AppSnackbar
 import com.yihang.branchlens.ui.widgets.MiuixHeroHeader
 import com.yihang.branchlens.util.GitHub
@@ -88,7 +89,11 @@ import top.yukonga.miuix.kmp.window.WindowDialog
  * 选自动但没检测到 Root / Shizuku 时弹窗确认是否以普通模式继续。
  */
 @Composable
-fun ModeSetupScreen(viewModel: ProcessViewModel) {
+fun ModeSetupScreen(
+    viewModel: ProcessViewModel,
+    languageTag: String,
+    onLanguageChange: (String) -> Unit,
+) {
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -120,7 +125,7 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
         }
     }
 
-    val versionInfoText = remember { GitHub.versionInfo(context) }
+    val versionInfoText = GitHub.versionInfo(context)
 
 
     // 与关于页同款：进度随滚动连续变化，背景/头部/顶栏一起平滑过渡
@@ -152,6 +157,10 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
         }
     }
 
+    val rootMissing = stringResource(R.string.settings_setup_root_missing)
+    val shizukuGrant = stringResource(R.string.settings_setup_shizuku_grant)
+    val shizukuMissing = stringResource(R.string.settings_setup_shizuku_missing)
+
     // 「继续」：先探测所选模式的真实数据源，再决定直接进入还是先确认
     fun onContinue() {
         if (checking) return
@@ -175,7 +184,7 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                     if (source == DataSource.ROOT) {
                         viewModel.commitMode(ProcessMode.ROOT)
                     } else {
-                        AppSnackbar.show("未检测到 Root 权限，请确认设备已 root 或选择其它模式")
+                        AppSnackbar.show(rootMissing)
                     }
                 }
 
@@ -184,9 +193,9 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                         viewModel.commitMode(ProcessMode.SHIZUKU)
                     } else if (viewModel.shizukuServiceRunning) {
                         viewModel.requestShizukuPermission()
-                        AppSnackbar.show("请先授权 Shizuku，再点击继续")
+                        AppSnackbar.show(shizukuGrant)
                     } else {
-                        AppSnackbar.show("请先安装并启动 Shizuku App")
+                        AppSnackbar.show(shizukuMissing)
                     }
                 }
             }
@@ -252,7 +261,7 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                 }
 
                 item(key = "mode_card") {
-                    SmallTitle(text = "数据模式")
+                    SmallTitle(text = stringResource(R.string.settings_setup_mode))
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
@@ -278,29 +287,30 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                         ),
                     ) {
                         ModeRow(
-                            title = "自动",
-                            summary = "优先 Root → Shizuku → 普通",
+                            title = stringResource(R.string.settings_mode_auto),
+                            summary = stringResource(R.string.settings_mode_auto_summary),
                             selected = selectedMode == ProcessMode.AUTO,
                             onClick = { selectedMode = ProcessMode.AUTO },
                         )
                         ModeRow(
-                            title = "普通模式",
-                            summary = "系统 API，仅能看到本应用进程",
+                            title = stringResource(R.string.settings_mode_normal),
+                            summary = stringResource(R.string.settings_setup_normal_summary),
                             selected = selectedMode == ProcessMode.NORMAL,
                             onClick = { selectedMode = ProcessMode.NORMAL },
                         )
                         ModeRow(
-                            title = "ROOT 模式",
-                            summary = "需要已 ROOT 的设备",
+                            title = stringResource(R.string.settings_mode_root),
+                            summary = stringResource(R.string.settings_setup_root_summary),
                             selected = selectedMode == ProcessMode.ROOT,
                             onClick = { selectedMode = ProcessMode.ROOT },
                         )
                         ModeRow(
-                            title = "Shizuku / ADB 模式",
-                            summary = "需要已安装并授权 Shizuku",
+                            title = stringResource(R.string.settings_mode_shizuku),
+                            summary = stringResource(R.string.settings_setup_shizuku_summary),
                             selected = selectedMode == ProcessMode.SHIZUKU,
                             onClick = { selectedMode = ProcessMode.SHIZUKU },
                         )
+                        LanguagePreference(languageTag, onLanguageChange)
                     }
                 }
 
@@ -315,7 +325,7 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                             .padding(top = 12.dp),
                     ) {
                         Text(
-                            text = if (checking) "正在检测…" else "继续",
+                            text = stringResource(if (checking) R.string.settings_setup_checking else R.string.settings_continue),
                             modifier = Modifier.padding(horizontal = 8.dp),
                         )
                     }
@@ -352,7 +362,7 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                 ),
         ) {
             Text(
-                text = "选择数据模式",
+                text = stringResource(R.string.settings_setup_title),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 14.dp),
@@ -365,11 +375,11 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
     WindowDialog(
         show = showNormalFallbackDialog,
         onDismissRequest = { showNormalFallbackDialog = false },
-        title = "未检测到 Root / Shizuku",
+        title = stringResource(R.string.settings_setup_privileges_missing),
     ) {
         Column {
             Text(
-                text = "当前设备没有可用的 Root 或 Shizuku，将以普通模式运行，只能看到本应用进程。是否继续？",
+                text = stringResource(R.string.settings_setup_fallback),
                 color = MiuixTheme.colorScheme.onSurface,
             )
             Spacer(modifier = Modifier.height(24.dp))
@@ -378,12 +388,12 @@ fun ModeSetupScreen(viewModel: ProcessViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    text = "取消",
+                    text = stringResource(R.string.settings_cancel),
                     modifier = Modifier.weight(1f),
                     onClick = { showNormalFallbackDialog = false },
                 )
                 TextButton(
-                    text = "继续",
+                    text = stringResource(R.string.settings_continue),
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {

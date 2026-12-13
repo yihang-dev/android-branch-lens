@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.yihang.branchlens.R
 import com.yihang.branchlens.ui.widgets.AppSnackbar
 
 /** QQ 群入口（关于页「获取更新」的备用渠道）。优先直接跳入 QQ，失败时再打开官方链接。 */
@@ -35,8 +36,8 @@ object QqGroup {
             )
         } catch (_: Exception) {
             val clipboard = appContext.getSystemService(ClipboardManager::class.java)
-            clipboard?.setPrimaryClip(ClipData.newPlainText("QQ群", NUMBER))
-            AppSnackbar.show("无法打开加群入口，已复制群号 $NUMBER")
+            clipboard?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.qq_clipboard_label), NUMBER))
+            AppSnackbar.show(context.getString(R.string.qq_join_failed, NUMBER))
         }
     }
 }

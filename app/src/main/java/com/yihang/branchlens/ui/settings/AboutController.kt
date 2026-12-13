@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
+import com.yihang.branchlens.R
 import com.yihang.branchlens.data.AppSettings
 import com.yihang.branchlens.util.AppLog
 import com.yihang.branchlens.util.ApkInstaller
@@ -27,7 +28,7 @@ import com.yihang.branchlens.ui.widgets.AppSnackbar
  * 对应 InstallerX 的 AboutViewModel / AboutState / AboutAction / AboutEvent：
  * 应用图标、版本检查结果、文件日志开关、应用内更新流程，以及对应的弹窗状态。
  */
-class AboutController(context: Context) {
+class AboutController(private val context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -49,7 +50,7 @@ class AboutController(context: Context) {
     var showLoadingDialog by mutableStateOf(false)
         private set
 
-    var loadingText by mutableStateOf("正在更新…")
+    var loadingText by mutableStateOf(context.getString(R.string.about_updating))
         private set
 
     var errorMessage by mutableStateOf<String?>(null)
@@ -92,7 +93,7 @@ class AboutController(context: Context) {
     fun shareLog() = scope.launch {
         val file = AppLog.latestFile(appContext)
         if (file == null) {
-            toast("还没有日志，请先开启「保存日志」并稍候")
+            toast(context.getString(R.string.about_no_logs))
             return@launch
         }
         runCatching {
@@ -106,49 +107,49 @@ class AboutController(context: Context) {
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             appContext.startActivity(
-                Intent.createChooser(send, "导出日志")
+                Intent.createChooser(send, context.getString(R.string.about_export_log))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-        }.onFailure { toast("导出失败") }
+        }.onFailure { toast(context.getString(R.string.about_export_failed)) }
     }
 
     /** 应用内更新：下载 Release 里的 APK，然后拉起系统安装器。 */
     fun startDirectUpdate() {
         if (!GitHub.isConfigured) {
-            toast("GitHub 仓库地址尚未配置")
+            toast(context.getString(R.string.about_repository_unconfigured))
             return
         }
         val release = latestRelease
         if (release == null) {
             checkUpdate()
-            toast("正在检查更新，请稍后再试")
+            toast(context.getString(R.string.about_checking_update))
             return
         }
         if (release.apkUrl == null) {
-            toast("该版本没有提供安装包，已打开 Release 页面")
-            GitHub.openReleases(appContext)
+            toast(context.getString(R.string.about_apk_unavailable))
+            GitHub.openReleases(context)
             return
         }
         if (!ApkInstaller.canInstall(appContext)) {
             ApkInstaller.openInstallPermissionSettings(appContext)
-            toast("请先允许本应用安装未知来源应用，然后重试")
+            toast(context.getString(R.string.about_allow_unknown_apps))
             return
         }
         scope.launch {
             showLoadingDialog = true
-            loadingText = "正在下载…"
+            loadingText = context.getString(R.string.about_downloading)
             val file = GitHub.downloadApk(appContext, release) { percent ->
-                scope.launch { loadingText = "正在下载 $percent%" }
+                scope.launch { loadingText = context.getString(R.string.about_download_progress, percent) }
             }
             if (file == null) {
                 showLoadingDialog = false
-                errorMessage = "下载安装包失败，请检查网络后重试"
+                errorMessage = context.getString(R.string.about_download_failed)
                 return@launch
             }
-            loadingText = "正在安装…"
+            loadingText = context.getString(R.string.about_installing)
             showLoadingDialog = false
             if (!ApkInstaller.install(appContext, file)) {
-                errorMessage = "无法调起系统安装器"
+                errorMessage = context.getString(R.string.about_installer_failed)
             }
         }
     }
