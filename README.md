@@ -33,8 +33,6 @@ BranchLens（枝览）是一款 Android 进程查看工具，可浏览正在运�
 
 从 [GitHub Releases](https://github.com/yihang-dev/android-branch-lens/releases) 下载 APK。当前发行包面向 Android 9（API 28）及以上，包含 `arm64-v8a`、`armeabi-v7a`、`x86` 和 `x86_64` 原生 ABI。
 
-> **版本安装提示：** `0.0.1 (versionCode 1)` 低于曾发布的 `1.1 (versionCode 2)`。从 1.1 安装的设备不能直接覆盖降级安装；需要先卸载旧版。卸载可能清除应用数据。请在安装前备份重要数据。
-
 ### 构建
 
 需要 Android Studio / Android SDK，以及项目使用的 Java 21 工具链。调试构建：
@@ -104,8 +102,6 @@ Choose a mode during first-run setup, or change it later in Settings. Root and S
 ### Downloads and compatibility
 
 Download APKs from [GitHub Releases](https://github.com/yihang-dev/android-branch-lens/releases). The current release targets Android 9 (API 28) and later and includes the `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64` native ABIs.
-
-> **Version installation note:** `0.0.1 (versionCode 1)` is lower than the previously published `1.1 (versionCode 2)`. Android will not install it as an in-place downgrade over 1.1. Uninstall the older version first; uninstalling may erase app data. Back up important data before proceeding.
 
 ### Build
 
