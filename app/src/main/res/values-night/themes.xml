@@ -1,0 +1,4 @@
+<resources>
+    <!-- 深色模式：使用深色 Material 主题，避免窗口背景（状态栏区域）在深色模式下发白 -->
+    <style name="Theme.BranchLens" parent="android:Theme.Material.NoActionBar" />
+</resources>

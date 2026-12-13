@@ -1,0 +1,26 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# 本地参考源码副本（InstallerX-Revived / SukiSU-Nova），不随项目发布
+/GitHub
+# 临时文件
+.tmp-*
+# 签名材料
+*.jks
+*.keystore
+keystore.properties
+# Kotlin 本地状态
+.kotlin/
